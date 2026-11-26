@@ -652,6 +652,10 @@
                         this.showToast('Barcha maydonlarni to\'ldiring!', 'error');
                         return;
                     }
+                    if (phone.replace(/\D/g, '').length < 9) {
+                        this.showToast('Telefon raqamni to\'g\'ri kiriting!', 'error');
+                        return;
+                    }
 
                     const prev = Store.profiles.find(p => p.uid === Store.uid);
                     this.user = {name, phone, region, createdAt: prev && prev.createdAt ? prev.createdAt : Date.now()};
@@ -753,21 +757,29 @@
                 `;
 
                 const chunkSize = 10;
+                const CAT_TITLE = {
+                    'Krasovkalar va Oyoq kiyimlar': '🔥 Krasovkalar va Oyoq kiyimlar',
+                    'Smartfon va Gadjetlar': '⚡ Smartfon va Gadjetlar',
+                    'Maishiy Texnika': '🏠 Maishiy Texnika',
+                    'Sport va Fitness': '⚽ Sport va Fitness',
+                    'Kiyimlar': '👕 Kiyimlar'
+                };
+                const catChunk = {};
                 for (let i = 0; i < this.products.length; i += chunkSize) {
-                    const chunkIndex = Math.floor(i / chunkSize) + 1;
                     const chunkProducts = this.products.slice(i, i + chunkSize);
-
-                    let sliderTitle = `To'plam №${chunkIndex}`;
-                    if (chunkIndex === 1) sliderTitle = '🔥 Ommabop Krasovkalar';
-                    else if (chunkIndex === 2) sliderTitle = '⚡ Smartfon va Gadjetlar';
-                    else if (chunkIndex === 3) sliderTitle = '🏠 Maishiy Texnika Yangiliklari';
-                    else if (chunkIndex === 4) sliderTitle = '⚽ Sport va Fitness Jihozlari';
+                    const cnt = {};
+                    chunkProducts.forEach(p => { cnt[p.category] = (cnt[p.category] || 0) + 1; });
+                    const cat = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0] || '';
+                    catChunk[cat] = (catChunk[cat] || 0) + 1;
+                    const n = catChunk[cat];
+                    const sliderTitle = esc((CAT_TITLE[cat] || cat || "To'plam") + (n > 1 ? ` · ${n}-to'plam` : ''));
+                    const catArg = esc(JSON.stringify(cat));
 
                     html += `
                         <div class="bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
                             <div class="flex items-center justify-between mb-4">
                                 <h3 class="font-bold text-lg text-gray-900">${sliderTitle}</h3>
-                                <button onclick="app.filterByCategory('')" class="text-xs font-semibold text-brand-600 hover:underline">Barchasi</button>
+                                <button onclick="app.filterByCategory(${catArg})" class="text-xs font-semibold text-brand-600 hover:underline">Barchasi</button>
                             </div>
                             <div class="flex space-x-4 overflow-x-auto no-scrollbar pb-2 pt-1">
                     `;
@@ -984,7 +996,7 @@
                             <input type="checkbox" ${cartItem.selected ? 'checked' : ''} onchange="app.toggleCartItem(${index})" class="w-5 h-5 accent-brand-600 rounded cursor-pointer">
                             <img src="${esc(product.image)}" alt="${esc(product.title)}" class="w-16 h-16 object-contain rounded-xl bg-gray-50 shrink-0">
                             <div class="flex-1 min-w-0">
-                                <h4 class="text-xs md:text-sm font-bold text-gray-800 truncate">${product.title}</h4>
+                                <h4 class="text-xs md:text-sm font-bold text-gray-800 truncate">${esc(product.title)}</h4>
                                 <span class="text-xs text-gray-400 block">${this.formatPrice(product.price)} so'm</span>
                                 ${this.variantText(cartItem) ? `<span class="text-[11px] font-semibold text-gray-600 block">${esc(this.variantText(cartItem))}</span>` : ''}
                                 <div class="flex items-center space-x-3 mt-2">
@@ -1303,8 +1315,10 @@
             }
 
             async createOrder(data, payLabel, receipt) {
+                let orderId;
+                do { orderId = 'FPM-' + Math.floor(100000 + Math.random() * 900000); } while (Store.all.some(o => o.id === orderId));
                 const newOrder = new Order(
-                    'FPM-' + Math.floor(100000 + Math.random() * 900000),
+                    orderId,
                     data.selectedItems,
                     data.subtotal,
                     data.loc.label,
@@ -1594,14 +1608,14 @@
                             <div class="bg-white rounded-3xl p-5 shadow-sm border border-gray-100 space-y-4">
                                 <div class="flex items-center justify-between border-b border-gray-100 pb-3">
                                     <div>
-                                        <span class="font-black text-sm text-gray-900">${order.id}</span>
+                                        <span class="font-black text-sm text-gray-900">${esc(order.id)}</span>
                                         <span class="text-xs text-gray-400 block">${dateFormatted}</span>
                                         <span class="text-[11px] text-brand-600 font-semibold block mt-0.5">
                                             <i class="fa-regular fa-clock mr-1"></i>Buyurtma berilgan: <span data-since="${order.date}">${this.formatAgo(now - order.date)}</span>
                                         </span>
                                     </div>
                                     <div class="flex flex-col items-end gap-2 shrink-0"><span class="px-3 py-1 rounded-full text-xs font-bold ${order.status === 'Faol' ? 'bg-purple-100 text-purple-700' : 'bg-red-100 text-red-700'}">
-                                        ${order.status}</span>${this.receiveCornerHtml(order)}</div>
+                                        ${esc(order.status)}</span>${this.receiveCornerHtml(order)}</div>
                                 </div>
 
                                 <div class="space-y-2">
@@ -1629,7 +1643,7 @@
                                 ${this.orderCheckBanner(order)}
                                 <div class="flex items-center justify-between pt-2 gap-3 flex-wrap">
                                     <span class="text-sm font-black text-gray-900">Jami: ${this.formatPrice(order.total)} so'm</span>
-                                    <button type="button" onclick="app.openOrderDetail('${order.id}', 'user')" class="text-xs font-bold text-brand-700 bg-brand-50 hover:bg-brand-100 px-3 py-2 rounded-xl transition">Batafsil</button>
+                                    <button type="button" onclick="app.openOrderDetail('${esc(order.id)}', 'user')" class="text-xs font-bold text-brand-700 bg-brand-50 hover:bg-brand-100 px-3 py-2 rounded-xl transition">Batafsil</button>
                         `;
 
                         if (order.status === 'Faol' && isWithin3Days && !order.receivedAt && !['rejected', 'refunded'].includes(order.checkStatus)) {
@@ -1638,7 +1652,7 @@
                                         <span class="text-[11px] text-amber-600 font-semibold">
                                             <i class="fa-solid fa-hourglass-half mr-1"></i>Bekor qilish uchun: <span data-cancel-until="${cancelUntil}">${this.formatCountdown(cancelUntil - now)}</span>
                                         </span>
-                                        <button onclick="app.cancelOrder('${order.id}')" class="bg-red-50 hover:bg-red-100 text-red-600 font-semibold px-4 py-2 rounded-xl text-xs transition">Buyurtmani bekor qilish</button>
+                                        <button onclick="app.cancelOrder('${esc(order.id)}')" class="bg-red-50 hover:bg-red-100 text-red-600 font-semibold px-4 py-2 rounded-xl text-xs transition">Buyurtmani bekor qilish</button>
                                     </div>
                             `;
                         } else if (order.status === 'Faol' && !isWithin3Days && !order.receivedAt) {
@@ -1687,6 +1701,10 @@
                 StorageManager.remove('upm_user');
                 this.user = null;
                 this.checkoutRegion = null;
+                this.adminAuthed = false;
+                this.adminWrong = false;
+                this.sellerAuth = null;
+                this.switchTab('home');
                 document.getElementById('authModal').classList.remove('hidden');
                 document.getElementById('headerUserName').textContent = 'Mehmon';
             }
@@ -2342,7 +2360,7 @@
                 if (v === 'products') { this.adminProdShown = 30; this.adminProdQuery = ''; }
                 this.renderAdminPanel(document.getElementById('mainContainer'));
                 if (this.adminView) {
-                    const el = document.getElementById({users: 'adminUsersList', products: 'adminProducts', complaints: 'adminComplaintsBox', orders: 'adminOrdersBox', ads: 'adminAdsBox'}[v]);
+                    const el = document.getElementById({users: 'adminUsersList', products: 'adminProducts', complaints: 'adminComplaintsBox', orders: 'adminOrdersBox', ads: 'adminAdsBox', sellers: 'adminSellersBox', msgs: 'adminMsgsBox', etos: 'adminEtoBox'}[v]);
                     if (el) el.scrollIntoView({behavior: 'smooth', block: 'start'});
                 }
             }
@@ -2668,7 +2686,8 @@
             }
 
             formatPrice(price) {
-                return price.toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+                const n = Math.round(Number(price) || 0);
+                return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
             }
 
             showToast(message, type = 'success') {
@@ -2677,8 +2696,9 @@
                 toast.className = `px-4 py-3 rounded-2xl shadow-xl text-white text-xs font-bold transition transform translate-y-2 opacity-0 flex items-center space-x-2 pointer-events-auto ${type === 'success' ? 'bg-brand-600' : 'bg-red-600'}`;
                 toast.innerHTML = `
                     <i class="fa-solid ${type === 'success' ? 'fa-circle-check' : 'fa-circle-exclamation'}"></i>
-                    <span>${message}</span>
+                    <span></span>
                 `;
+                toast.querySelector('span').textContent = String(message == null ? '' : message);
                 container.appendChild(toast);
 
                 setTimeout(() => {
@@ -3252,6 +3272,38 @@ const SELLER_KEY_HASHES = ['0b3d6d65472f38629a8f9ac1','740c1fb120f58559d1c4ac1b'
     const jset = (k, v) => ST.write(k, JSON.stringify(v));
     const keyHash = k => { let h = sha256(SELLER_KEY_SALT + ':' + k); for (let i = 0; i < 5000; i++) h = sha256(h + SELLER_KEY_SALT + k); return h.slice(0, 24); };
     const KEYSET = new Set(SELLER_KEY_HASHES);
+    // Tasodifiy, takrorlanmaydigan 8 xonali parol (10000000–99999999).
+    // Ilgari berilgan, bloklangan va ro'yxatdagi kalitlar bilan to'qnashmasligi tekshiriladi.
+    const rand8 = () => {
+        try {
+            const a = new Uint32Array(1), lim = 4294967296 - (4294967296 % 90000000);
+            do { crypto.getRandomValues(a); } while (a[0] >= lim);
+            return String(10000000 + (a[0] % 90000000));
+        } catch (e) { return String(10000000 + Math.floor(Math.random() * 90000000)); }
+    };
+    O.issueSellerKey = function (sellerId) {
+        const issued = jget('upm_issued_keys', []), bad = jget('upm_bad_keys', []);
+        const used = new Set(issued.concat(bad));
+        this.sellers().forEach(x => { if (x.keyHash) used.add(x.keyHash); });
+        let k, h, tries = 0;
+        do { k = rand8(); h = keyHash(k); tries++; } while ((used.has(h) || KEYSET.has(h)) && tries < 50);
+        if (used.has(h) || KEYSET.has(h)) return null;
+        issued.push(h); jset('upm_issued_keys', issued);
+        this.updSeller(sellerId, {keyHash: h, status: 'active', approvedAt: Date.now(), keyIssuedAt: Date.now()});
+        return k;
+    };
+    O.copyText = function (t, okMsg) {
+        const fail = () => this.showToast("Qo'lda nusxalang: " + t, 'error');
+        try { navigator.clipboard.writeText(t).then(() => this.showToast(okMsg || 'Nusxalandi', 'success'), fail); } catch (e) { fail(); }
+    };
+    O.keyCardHtml = function (k) {
+        return `<div class="rounded-2xl border-2 border-brand-600 bg-brand-50 p-4 space-y-2 text-center">
+            <div class="text-xs font-semibold uppercase tracking-wider text-brand-700">Sotuvchi paroli</div>
+            <div id="issuedKey" class="text-3xl font-black tracking-[0.3em] text-gray-900 select-all" style="font-variant-numeric:tabular-nums">${esc(k)}</div>
+            <button type="button" onclick="app.copyText('${esc(k)}', 'Parol nusxalandi')" class="inline-flex items-center gap-1 bg-white border border-gray-200 hover:bg-gray-100 text-gray-700 text-xs font-semibold px-3 py-2 rounded-xl"><i class="fa-solid fa-copy"></i><span>Nusxalash</span></button>
+        </div>
+        <p class="text-xs font-semibold text-amber-700 bg-amber-50 rounded-xl p-3">Parolni yozib oling yoki nusxalang. U faqat bir marta ko'rsatiladi va shu parol bilan «Sotuvchi» bo'limiga kirasiz.</p>`;
+    };
     const IN = 'w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-brand-500 outline-none text-sm';
     const LB = 'block text-xs font-semibold uppercase tracking-wider text-gray-600 mb-1';
     const BTN = 'w-full bg-brand-600 hover:bg-brand-700 text-white font-bold py-4 rounded-2xl shadow-lg shadow-brand-500/30 transition';
@@ -3383,8 +3435,23 @@ const SELLER_KEY_HASHES = ['0b3d6d65472f38629a8f9ac1','740c1fb120f58559d1c4ac1b'
         if (step === 3) sheet(`<div class="py-10 flex flex-col items-center gap-4 text-brand-600">${spinner}<div class="text-sm font-semibold text-gray-600">Yuborilmoqda...</div></div>`);
         if (step === 4) sheet(`<div class="space-y-4 text-center py-4"><div class="text-5xl">✓</div>
             <div class="text-lg font-extrabold text-gray-900">Chek adminga yuborildi</div>
-            <p class="text-sm text-gray-600">Admin to'lovni tekshirib, sizga 8 xonali kalit beradi. Kalit bilan «Sotuvchi» bo'limiga kirasiz.</p>
+            <p class="text-sm text-gray-600">Admin to'lovni tekshirib, sizga 8 xonali parol beradi. Parol bilan «Sotuvchi» bo'limiga kirasiz.</p>
             <button type="button" onclick="app.closeSheet();app.switchTab('seller')" class="${BTN}">Sotuvchi bo'limiga o'tish</button></div>`);
+    };
+    O.showIssuedKey = function (k) {
+        const me = this.mySeller();
+        sheet(`<div class="space-y-4"><div class="flex items-start justify-between gap-3"><h2 class="text-xl font-extrabold text-gray-900">Obuna faollashdi ✓</h2>${closeX}</div>
+            <p class="text-sm text-gray-600">To'lovingiz qabul qilindi. Sizga avtomatik 8 xonali parol berildi:</p>
+            ${this.keyCardHtml(k)}
+            <button type="button" onclick="app.enterSellerPanel()" class="${BTN}">Sotuvchi paneliga kirish</button></div>`);
+        if (me) this.pendingSellerId = me.id;
+    };
+    O.enterSellerPanel = function () {
+        const me = this.mySeller();
+        this.closeSheet();
+        if (me && me.status === 'active' && this.pendingSellerId === me.id) { this.sellerAuth = me.id; this.sellerView = 'products'; }
+        this.pendingSellerId = null;
+        this.switchTab('seller');
     };
     O.ssubPick = function (input) {
         const f = input.files && input.files[0]; input.value = '';
@@ -3393,11 +3460,20 @@ const SELLER_KEY_HASHES = ['0b3d6d65472f38629a8f9ac1','740c1fb120f58559d1c4ac1b'
     O.ssubConfirm = function () {
         const me = this.mySeller(); if (!me || !this.ssub.receipt) return;
         this.openSellerSub(3);
+        const receipt = this.ssub.receipt;
         setTimeout(() => {
-            this.updSeller(me.id, {status: 'pending_review', receipt: this.ssub.receipt, paidAt: Date.now()});
-            this.notify('admin', `${me.name} obuna chekini yubordi. Tasdiqlash kerak.`, 'Tizim');
+            this.updSeller(me.id, {receipt, paidAt: Date.now()});
+            const k = this.issueSellerKey(me.id);
             this.ssub = null;
-            this.openSellerSub(4);
+            if (!k) {
+                this.updSeller(me.id, {status: 'pending_review'});
+                this.notify('admin', `${me.name} obuna chekini yubordi. Parolni avtomatik yaratib bo'lmadi — qo'lda bering.`, 'Tizim');
+                this.openSellerSub(4);
+            } else {
+                this.notify('admin', `${me.name} (${me.phone}) obuna sotib oldi va avtomatik parol oldi. Chekni tekshiring: soxta bo'lsa, «Bloklash» tugmasini bosing.`, 'Tizim');
+                this.notify('seller:' + me.id, "Obunangiz faollashdi. Parol bilan «Sotuvchi» bo'limiga kiring.", 'Tizim');
+                this.showIssuedKey(k);
+            }
             if (this.currentTab === 'seller') this.renderCurrentTab();
         }, 3000);
     };
@@ -3413,13 +3489,16 @@ const SELLER_KEY_HASHES = ['0b3d6d65472f38629a8f9ac1','740c1fb120f58559d1c4ac1b'
         if (a.blocked || (me && me.status === 'blocked')) {
             body = `<div class="rounded-2xl bg-red-50 text-red-700 p-4 text-sm font-bold">Sotuvchi kanalingiz bloklangan. Uni faqat admin ochib bera oladi. Bo'lgan muammo haqida adminlarga yozing.</div>${contact}`;
         } else if (a.until > now) {
-            body = `<div class="rounded-2xl bg-amber-50 text-amber-800 p-4 text-sm font-bold">Ko'p marta xato kalit kiritildi. Qolgan vaqt: <span data-lock-until="${a.until}">${this.formatCountdown(a.until - now)}</span></div>${contact}`;
+            body = `<div class="rounded-2xl bg-amber-50 text-amber-800 p-4 text-sm font-bold">Ko'p marta xato parol kiritildi. Qolgan vaqt: <span data-lock-until="${a.until}">${this.formatCountdown(a.until - now)}</span></div>${contact}`;
         } else {
             const stat = me ? `<div class="flex items-center justify-between gap-3 rounded-2xl bg-gray-50 p-3"><div class="min-w-0"><div class="text-sm font-bold text-gray-900 truncate">${esc(me.name)}</div><div class="text-xs text-gray-500">Arizangiz holati</div></div>${this.statusBadge(me.status)}</div>` : '';
             const act = me && ['pending_payment', 'pending_review'].includes(me.status) ? `<button type="button" onclick="app.openSellerSub(${me.status === 'pending_review' ? 4 : 1})" class="w-full border-2 border-brand-600 text-brand-700 font-bold py-3 rounded-2xl text-sm">${me.status === 'pending_review' ? 'Chek holati' : "Obunani to'lash"}</button>` : '';
             body = `${stat}${act}
-                <div><label class="${LB}">Sotuvchi kaliti (8 xonali)</label><input id="sellerKey" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="••••••••" class="${IN}"></div>
-                <button type="button" onclick="app.sellerLogin()" class="${BTN}">Kirish</button>
+                <form onsubmit="event.preventDefault();app.sellerLogin()" class="space-y-4">
+                <div><label class="${LB}" for="sellerKey">Sotuvchi paroli (8 xonali)</label><input id="sellerKey" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="••••••••" class="${IN}"></div>
+                <button type="submit" class="${BTN}">Kirish</button>
+                </form>
+                ${me && me.status === 'active' ? `<p class="text-xs text-gray-500 text-center">Parolni unutdingizmi? Adminlar bilan bog'laning — ular yangi parol beradi.</p>` : ''}
                 ${me ? '' : `<button type="button" onclick="app.openSellerReg()" class="w-full border-2 border-brand-600 text-brand-700 font-bold py-3 rounded-2xl text-sm">Sotuvchi bo'lib ro'yxatdan o'tish</button>`}
                 ${contact}`;
         }
@@ -3431,7 +3510,8 @@ const SELLER_KEY_HASHES = ['0b3d6d65472f38629a8f9ac1','740c1fb120f58559d1c4ac1b'
         if (a.until > Date.now() || a.blocked) return this.renderCurrentTab();
         const h = /^\d{8}$/.test(k) ? keyHash(k) : null;
         const bad = jget('upm_bad_keys', []);
-        const s = h && KEYSET.has(h) && !bad.includes(h) ? this.sellers().find(x => x.keyHash === h && x.status === 'active') : null;
+        const s = h && !bad.includes(h) ? this.sellers().find(x => x.keyHash === h && x.status === 'active') : null;
+        if (s) ST.write('upm_my_seller', s.id);
         if (s) { a.fails = 0; jset('upm_sel_att', a); this.sellerAuth = s.id; this.sellerView = 'products'; return this.renderCurrentTab(); }
         a.fails++;
         if (a.fails > 3) {
@@ -3439,7 +3519,7 @@ const SELLER_KEY_HASHES = ['0b3d6d65472f38629a8f9ac1','740c1fb120f58559d1c4ac1b'
             if (a.locks > 5) this.blockSellerDevice(a);
         }
         jset('upm_sel_att', a);
-        this.showToast(a.blocked ? 'Sotuvchi kanali bloklandi' : (a.until > Date.now() ? "10 daqiqaga yopildi" : "Kalit noto'g'ri"), 'error');
+        this.showToast(a.blocked ? 'Sotuvchi kanali bloklandi' : (a.until > Date.now() ? "10 daqiqaga yopildi" : "Parol noto'g'ri"), 'error');
         this.renderCurrentTab();
     };
     O.blockSellerDevice = function (a) {
@@ -3586,15 +3666,16 @@ const SELLER_KEY_HASHES = ['0b3d6d65472f38629a8f9ac1','740c1fb120f58559d1c4ac1b'
         if (v === 'sellers') root.insertAdjacentHTML('beforeend', this.adminSellersHtml());
         if (v === 'msgs') {
             const mine = nf.filter(n => n.to === 'admin');
-            root.insertAdjacentHTML('beforeend', `<div class="bg-white rounded-3xl p-5 shadow-sm border border-gray-100 space-y-3"><h3 class="font-bold text-lg text-gray-900">Xabarlar (${mine.length} ta)</h3>${mine.length ? mine.map(n => `<div class="border ${n.read ? 'border-gray-100' : 'border-amber-300 bg-amber-50/40'} rounded-2xl p-3"><div class="text-[11px] text-gray-400">${esc(n.from || '-')} · ${esc(this.fmtDateTime(n.date))}</div><p class="text-sm text-gray-800 break-words" style="white-space:pre-line">${esc(n.text)}</p></div>`).join('') : '<p class="text-xs text-gray-400">Xabar yo\'q.</p>'}</div>`);
+            root.insertAdjacentHTML('beforeend', `<div id="adminMsgsBox" class="bg-white rounded-3xl p-5 shadow-sm border border-gray-100 space-y-3"><h3 class="font-bold text-lg text-gray-900">Xabarlar (${mine.length} ta)</h3>${mine.length ? mine.map(n => `<div class="border ${n.read ? 'border-gray-100' : 'border-amber-300 bg-amber-50/40'} rounded-2xl p-3"><div class="text-[11px] text-gray-400">${esc(n.from || '-')} · ${esc(this.fmtDateTime(n.date))}</div><p class="text-sm text-gray-800 break-words" style="white-space:pre-line">${esc(n.text)}</p></div>`).join('') : '<p class="text-xs text-gray-400">Xabar yo\'q.</p>'}</div>`);
             if (unread) { nf.forEach(n => { if (n.to === 'admin') n.read = true; }); jset('upm_notifs', nf); }
         }
         if (v === 'etos') root.insertAdjacentHTML('beforeend', this.etoListHtml(true));
     };
     O.adminSellersHtml = function () {
         const list = this.sellers().slice().sort((a, b) => b.createdAt - a.createdAt);
-        const keyBox = s => `<div class="flex gap-2"><input id="ak_${s.id}" inputmode="numeric" maxlength="8" placeholder="8 xonali kalit" class="${IN}"><button type="button" onclick="app.assignKey('${s.id}')" class="shrink-0 bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold px-4 rounded-xl">Kalit berish</button></div>`;
-        const img = (src, alt) => src ? `<img src="${src}" alt="${alt}" onclick="window.open(this.src)" class="w-20 h-20 object-cover rounded-xl border border-gray-200 cursor-zoom-in">` : '';
+        const keyBox = s => `<div class="space-y-2"><button type="button" onclick="app.adminIssueKey('${esc(s.id)}')" class="w-full bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold py-3 rounded-xl">Avtomatik parol berish</button>
+            <div class="flex gap-2"><input id="ak_${esc(s.id)}" inputmode="numeric" maxlength="8" placeholder="yoki ro'yxatdagi 8 xonali kalit" class="${IN}"><button type="button" onclick="app.assignKey('${esc(s.id)}')" class="shrink-0 bg-gray-900 hover:bg-gray-700 text-white text-xs font-bold px-4 rounded-xl">Kalit berish</button></div></div>`;
+        const img = (src, alt) => src ? `<img src="${esc(src)}" alt="${esc(alt)}" onclick="this.classList.toggle('w-20');this.classList.toggle('h-20');this.classList.toggle('object-cover');this.classList.toggle('max-w-full')" class="w-20 h-20 object-cover rounded-xl border border-gray-200 cursor-zoom-in">` : '';
         return `<div id="adminSellersBox" class="bg-white rounded-3xl p-5 shadow-sm border border-gray-100 space-y-4"><h3 class="font-bold text-lg text-gray-900">Sotuvchilar (${list.length} ta)</h3>
             ${list.length ? list.map(s => `<div class="border border-gray-100 rounded-2xl p-3 space-y-3">
                 <div class="flex items-start justify-between gap-2"><div class="min-w-0"><div class="text-sm font-bold text-gray-900 break-words">${esc(s.name)}</div><div class="text-xs font-semibold text-gray-700 select-all">${esc(s.phone)}</div></div>${this.statusBadge(s.status)}</div>
@@ -3603,7 +3684,7 @@ const SELLER_KEY_HASHES = ['0b3d6d65472f38629a8f9ac1','740c1fb120f58559d1c4ac1b'
                 ${['pending_review', 'needs_key'].includes(s.status) ? keyBox(s) : ''}
                 <div class="flex gap-2 flex-wrap">
                     ${s.status === 'pending_review' ? `<button type="button" onclick="app.rejectSeller('${s.id}')" class="text-xs font-bold text-red-600 bg-red-50 px-3 py-2 rounded-xl">Rad etish</button>` : ''}
-                    ${s.status === 'active' ? `<button type="button" onclick="app.blockSeller('${s.id}')" class="text-xs font-bold text-red-600 bg-red-50 px-3 py-2 rounded-xl">Bloklash</button>` : ''}
+                    ${s.status === 'active' ? `<button type="button" onclick="app.blockSeller('${s.id}')" class="text-xs font-bold text-red-600 bg-red-50 px-3 py-2 rounded-xl">Bloklash</button><button type="button" onclick="app.adminIssueKey('${esc(s.id)}')" class="text-xs font-bold text-purple-700 bg-purple-50 px-3 py-2 rounded-xl">Yangi parol</button>` : ''}
                     ${s.status === 'blocked' ? `<button type="button" onclick="app.unblockSeller('${s.id}')" class="text-xs font-bold text-purple-700 bg-purple-50 px-3 py-2 rounded-xl">Kanalni ochish</button>` : ''}
                     <button type="button" onclick="app.msgSeller('${s.id}')" class="text-xs font-bold text-gray-700 bg-gray-100 px-3 py-2 rounded-xl">Xabar yozish</button></div></div>`).join('') : '<p class="text-xs text-gray-400">Hozircha ariza yo\'q.</p>'}</div>`;
     };
@@ -3619,6 +3700,19 @@ const SELLER_KEY_HASHES = ['0b3d6d65472f38629a8f9ac1','740c1fb120f58559d1c4ac1b'
         const s = this.updSeller(id, {keyHash: h, status: 'active', approvedAt: Date.now()});
         this.notify('seller:' + id, "Arizangiz tasdiqlandi. Admin sizga kalitni yuboradi, kalit bilan Sotuvchi bo'limiga kiring.", 'Admin');
         this.showToast(`${s.name} tasdiqlandi`, 'success'); refresh(this);
+    };
+    O.adminIssueKey = function (id) {
+        if (!this.adminAuthed) return;
+        const s = this.sellers().find(x => x.id === id); if (!s) return;
+        if (s.keyHash) { const bad = jget('upm_bad_keys', []); if (!bad.includes(s.keyHash)) { bad.push(s.keyHash); jset('upm_bad_keys', bad); } }
+        const k = this.issueSellerKey(id);
+        if (!k) { this.showToast("Parol yaratib bo'lmadi, qayta urinib ko'ring", 'error'); return; }
+        this.notify('seller:' + id, "Sizga yangi parol berildi. Eski parol endi ishlamaydi. Parolni admin sizga yuboradi.", 'Admin');
+        refresh(this);
+        document.getElementById('sheetBody').innerHTML = `<div class="space-y-4"><div class="flex items-start justify-between gap-3"><h2 class="text-xl font-extrabold text-gray-900">${esc(s.name)} uchun parol</h2><button type="button" onclick="app.closeSheet()" class="text-gray-400 hover:text-gray-600 p-1" aria-label="Yopish"><i class="fa-solid fa-xmark text-xl"></i></button></div>
+            ${this.keyCardHtml(k)}<p class="text-xs text-gray-500">Parolni sotuvchiga (${esc(s.phone)}) yuboring.</p>
+            <button type="button" onclick="app.closeSheet()" class="${BTN}">Yopish</button></div>`;
+        document.getElementById('sheetModal').classList.remove('hidden');
     };
     O.rejectSeller = function (id) {
         this.updSeller(id, {status: 'rejected'});
@@ -3654,9 +3748,5 @@ const SELLER_KEY_HASHES = ['0b3d6d65472f38629a8f9ac1','740c1fb120f58559d1c4ac1b'
     </script>
 
 </div>
- <div id="root"></div>
-    <script type="module" src="/src/main.jsx"></script>
 </body>
 </html>
- <div id="root"></div>
-    <script type="module" src="/src/main.jsx"></script>

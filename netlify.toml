@@ -1,0 +1,5 @@
+# Sayt bitta tayyor index.html fayl — yig'ish (build) shart emas.
+[build]
+  base = "faster place market"
+  publish = "."
+  command = ""
